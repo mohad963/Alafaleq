@@ -240,11 +240,13 @@ async function reload(quiet){if(!ses||busy)return;clearTimeout(tm);await flush()
 const gerr=m=>{const e=document.getElementById("ge");if(e)e.textContent=ad(m)};
 function gateT(){if(!ready)return `<div class="gc"><b>جارٍ التحميل…</b></div>`;
  return `<div class="gc"><div class="bsm">بسم الله الرحمن الرحيم</div><h2>مجمع حلقات جامع الشيخ عبدالعزيز العفالق</h2><p class="mut">تسجيل الدخول لأعضاء الإدارة والمعلمين</p><input id="le" type="email" dir="ltr" autocomplete="username" placeholder="البريد الإلكتروني"><input id="lp" type="password" autocomplete="current-password" placeholder="كلمة المرور" onkeydown="if(event.key=='Enter')login()"><button class="b" onclick="login()">دخول</button><div id="ge" class="err"></div></div>`}
+const emsg=e=>{const m=String((e&&e.message)||e||"");return /invalid login/i.test(m)?"البريد أو كلمة المرور غير صحيحة (تأكد من إنشاء المستخدم في Supabase بنفس البريد)":/confirm/i.test(m)?"البريد غير مؤكد: في Supabase افتح المستخدم وفعّل تأكيد البريد (Auto Confirm)":/fetch|network|load failed|timeout/i.test(m)?"تعذر الاتصال بالخادم. افتح المنصة من رابط الاستضافة (GitHub) وليس من داخل Claude، وتحقق من الإنترنت":/relation|does not exist|schema cache|404|PGRST205/i.test(m)?"جداول القاعدة غير موجودة: شغّل schema.sql في Supabase":/rate|too many/i.test(m)?"محاولات كثيرة، انتظر دقيقة ثم أعد المحاولة":m||"خطأ غير معروف"};
 async function afterAuth(u){const{data:a,error}=await sb.from("accounts").select("person_id,is_admin").eq("user_id",u.id).maybeSingle();
- if(error||!a){await sb.auth.signOut();gerr("هذا الحساب غير مرتبط بالمنصة، اطلب من المدير ربطه");return false}
- try{ses={id:a.person_id,admin:!!a.is_admin,email:u.email};await loadAll();return true}catch(e){ses=null;S=norm({});gerr("تعذر تحميل البيانات");return false}}
+ if(error){await sb.auth.signOut();gerr(emsg(error));return false}
+ if(!a){await sb.auth.signOut();gerr("تم الدخول لكن الحساب غير مرتبط بالمنصة: شغّل setup.sql (أو أمر الربط) ببريد هذا الحساب");return false}
+ try{ses={id:a.person_id,admin:!!a.is_admin,email:u.email};await loadAll();return true}catch(e){ses=null;S=norm({});gerr("تعذر تحميل البيانات: "+emsg(e));return false}}
 async function login(){const e=document.getElementById("le").value.trim(),p=document.getElementById("lp").value;if(!e||!p){gerr("أدخل البريد وكلمة المرور");return}
- gerr("جارٍ الدخول…");const{data,error}=await sb.auth.signInWithPassword({email:e,password:p});if(error){gerr("البريد أو كلمة المرور غير صحيحة");return}
+ gerr("جارٍ الدخول…");let data,error;try{({data,error}=await sb.auth.signInWithPassword({email:e,password:p}))}catch(x){error=x}if(error||!data||!data.user){gerr(emsg(error));return}
  if(await afterAuth(data.user)){sel="";render();toast("مرحبًا "+((byId(ses.id)||{}).n||""))}}
 async function logout(){clearTimeout(tm);await flush();try{await sb.auth.signOut()}catch(e){}ses=null;CIDC={};ACC=new Set();S=norm({});last=null;sel="";try{location.hash=""}catch(e){}render()}
 async function init(){try{sb=supabase.createClient(SB_URL,SB_KEY);const{data}=await sb.auth.getSession();if(data&&data.session)await afterAuth(data.session.user)}catch(e){}ready=true;render()}
